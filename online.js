@@ -127,14 +127,14 @@ function privSend(id, event, payload) {
 function toLobby() { O.state = 'lobby'; O.role = null; O.end = 0; O.round = null; stopTimer(); theme(); wake(false); curFn = lobby; lobby(false); }
 function lobby(keep) {
   const ps = O.players.slice().sort((a, b) => (b.admin - a.admin) || a.t - b.t);
-  let h = backBtn() + '<div class="split"><div><div class="who">Oda kodu</div><div class="rc" data-a="ocp">' + esc(O.code) + '</div><div style="display:flex;gap:8px"><button class="mini" data-a="ocp">Kopyala</button><button class="mini" data-a="osh">Davet et</button></div>' +
-    '<h2>Oyuncular (' + ps.length + ')</h2><div>' + ps.map(p => '<span class="chip' + (p.id === O.id ? ' me' : '') + '">' + avatar(avIdx(p.id)) + (p.admin ? '👑 ' : '') + esc(p.name) + '</span>').join('') + '</div>';
+  let h = backBtn() + '<div class="split"><div><div class="who">Oda kodu</div><button class="rc" data-a="ocp" aria-label="Oda kodu ' + esc(O.code) + ', kopyala">' + esc(O.code) + '</button><div style="display:flex;gap:8px"><button class="mini" data-a="ocp">Kopyala</button><button class="mini" data-a="osh">Davet et</button></div>' +
+    '<h2>Oyuncular <span>' + ps.length + ' kişi</span></h2><div>' + ps.map(p => '<span class="chip' + (p.id === O.id ? ' me' : '') + '">' + avatar(avIdx(p.id)) + '<span>' + esc(p.name) + (p.admin ? ' <small>yönetici</small>' : '') + '</span></span>').join('') + '</div>';
   if (O.admin) {
     h += '<h2>Ayarlar</h2>' + stepRow('Sahtekâr sayısı', 'imp', '') + stepRow('Tartışma süresi', 'min', 'dk') + hintRow() +
-      togRow('Sürpriz tur', 'Bazen hiç sahtekâr olmaz', 'surp') + togRow('Ses ve titreşim', 'Kart ve süre bitiminde', 'snd') +
-      '</div><div>' + catBox() + '</div></div><button class="big go" data-a="ostart">Oyunu başlat</button>';
+      togRow('Sürpriz tur', 'Bazen hiç sahtekâr olmaz', 'surp') + togRow('Ses ve titreşim', 'Dosya, süre ve sonuçta', 'snd') +
+      '</div><div>' + catBox() + '</div></div>' + startDock('ostart');
   } else {
-    h += '<h2>Ayarlar</h2>' + togRow('Ses ve titreşim', 'Kart ve süre bitiminde', 'snd') + '<p class="sub" style="margin-top:22px">Yönetici oyunu başlatınca kartın gelecek.</p></div><div></div></div>';
+    h += '<h2>Ayarlar</h2>' + togRow('Ses ve titreşim', 'Dosya, süre ve sonuçta', 'snd') + '<p class="sub" style="margin-top:22px">Yönetici oyunu başlatınca dosyan gelecek.</p></div><div></div></div>';
   }
   render(h, { wide: true, keep, back: lv });
 }
@@ -187,7 +187,7 @@ function onStart(p) {
   O.cat = p.cat; O.starter = String(p.starter || ''); O.min = Math.max(0, Math.min(15, +p.min || 0)); O.end = 0; O.state = 'wait';
   theme(p.cat); wake(true); curFn = null;
   if (O.role) opass();
-  else render(backBtn() + '<div class="center"><div style="font-size:64px" aria-hidden="true">' + CATS[p.cat].emoji + '</div><div class="who dots">Rolün geliyor</div></div>', { back: lv });
+  else render(backBtn() + '<div class="center"><div class="name">' + esc(p.cat) + '</div><div class="who dots">Dosyan geliyor</div></div>', { back: lv });
 }
 function validRole(r) { return r && isCat(r.cat) && (r.imp || typeof r.word === 'string'); }
 function gotRole(pl) {
@@ -195,24 +195,21 @@ function gotRole(pl) {
   O.role = pl; if (!O.admin) send('got', { id: O.id });
   if (O.state === 'wait') opass();
 }
-function opass() {
-  O.state = 'pass';
-  render(backBtn() + '<div class="center"><div class="who">Hazır mısın?</div>' + avatar(avIdx(O.id), 'l') + '<div class="name" style="font-size:clamp(30px,10vw,48px)">' + esc(O.name) + '</div><p class="sub">Ekranını kimseye gösterme.</p><button class="big" data-a="oshow">Kartımı göster</button></div>', { back: lv });
+function ofile() {
+  const r = O.role; if (!r) return;
+  render(backBtn() + '<div class="center"><div class="who">Ekranını kimseye gösterme</div>' + fileHTML(r.cat, avIdx(O.id), O.name, sheetHTML({ imp: r.imp, word: r.word, hints: Array.isArray(r.hints) ? r.hints : [] })) +
+    '<button class="big" id="nx" data-a="oplay">Kapat ve oyuna geç</button></div>', { back: lv });
 }
-A.oshow = () => {
-  buz('card'); const r = O.role; if (!r) return;
-  const hints = Array.isArray(r.hints) ? r.hints : [];
-  const h = r.imp
-    ? '<div class="card imp"><div class="k">Senin rolün</div><div class="w">SAHTEKÂR</div><div class="k">Kategori: ' + esc(r.cat) + '</div>' + hints.map(x => '<div class="hint"><small>İpucu</small>“' + esc(x) + '”</div>').join('') + '</div><p class="sub" style="margin-top:12px">Kelimeyi bilmiyorsun. Fark ettirme!</p>'
-    : '<div class="card"><div class="k">Kategori: ' + esc(r.cat) + '</div><div class="w">' + esc(r.word) + '</div><div class="k">' + esc(CATS[r.cat].label) + '</div></div><p class="sub" style="margin-top:12px">Sahtekâra belli etmeden anlat.</p>';
-  render(backBtn() + '<div class="center">' + h + '<button class="big alt" data-a="oplay">Gizle</button></div>', { back: lv });
-};
+function opass() { O.state = 'pass'; ofile(); }
+A.oshow = ofile;
 A.oplay = () => oplay();
 function oplay() {
   O.state = 'play';
-  render(backBtn() + '<div class="center"><div class="who">İlk başlayan</div><div class="name" style="font-size:clamp(30px,10vw,52px)">' + esc(O.starter) + '</div><p class="sub">Sırayla kelimeyle ilgili bir şey söyleyin, sonra birlikte sahtekârı bulun.</p>' +
-    (O.min ? ringHTML() + (O.admin && !O.end ? '<button class="big alt" data-a="otimer">▶ Süreyi başlat</button>' : '') : '') +
-    '<button class="big alt" data-a="oshow">Kartımı tekrar gör</button>' + (O.admin ? '<button class="big" data-a="orev">Sahtekârı göster</button>' : '<p class="sub" style="margin-top:18px">Sahtekârı yönetici açıklayacak.</p>') + '</div>', { back: lv });
+  const first = O.players.find(p => p.name === O.starter);
+  render(backBtn() + '<div class="center">' + (O.min ? ringHTML() : '') + '<div class="first1">' + avatar(first ? avIdx(first.id) : 0) + '<div><div class="who">İlk konuşan</div><div class="name">' + esc(O.starter) + '</div></div></div>' +
+    '<p class="sub">Sırayla kelimeyle ilgili tek bir şey söyleyin, sonra birlikte sahtekârı bulun.</p>' +
+    (O.min && O.admin && !O.end ? '<button class="big alt" data-a="otimer">Süreyi başlat</button>' : '') +
+    '<button class="big alt" data-a="oshow">Dosyama tekrar bak</button>' + (O.admin ? '<button class="big" data-a="orev">Sahtekârı açıkla</button>' : '<p class="sub" style="margin-top:18px">Sahtekârı yönetici açıklayacak.</p>') + '</div>', { back: lv });
   if (O.min) runT();
 }
 A.otimer = () => { send('timer', { sec: O.min * 60 }); O.end = Date.now() + O.min * 60000; oplay(); };
@@ -229,9 +226,10 @@ A.orev = () => { const pl = revealPayload(); send('reveal', pl); onReveal(pl); }
 function onReveal(p) {
   if (!p || !isCat(p.cat) || !Array.isArray(p.imps)) return;
   O.state = 'reveal'; stopTimer(); theme(p.cat);
-  const c = p.imps.length ? p.imps.map(n => '<span class="chip">' + esc(n) + '</span>').join('') : '<div class="name" style="font-size:34px;margin:0">Bu turda sahtekâr yoktu!</div>';
-  render(backBtn() + '<div class="center"><div class="who">Sahtekâr</div><div style="margin:10px 0 14px">' + c + '</div><div class="card"><div class="k">Kelime (' + esc(p.cat) + ')</div><div class="w">' + esc(p.word) + '</div></div>' +
-    (O.admin ? '<div class="who" style="margin-top:14px">Kim kazandı?</div><button class="big" style="margin-top:8px" data-a="owin" data-v="1">Sahtekâr kazandı</button><button class="big alt" data-a="owin" data-v="0">Diğerleri kazandı</button><button class="mini" style="margin-top:18px;width:100%;flex:none" data-a="onext">Puansız yeni tur</button>' : '<p class="sub">Yönetici kazananı seçecek.</p>') + '</div>', { back: lv });
+  const photo = n => { const x = O.players.find(q => q.name === n); return mug(x ? avIdx(x.id) : 0, n, '', true); };
+  render(backBtn() + '<div class="center">' + newsHTML(p.imps.length > 1 ? 'Sahtekârlar açıklandı!' : p.imps.length ? 'Sahtekâr açıklandı!' : 'Ortada sahtekâr yoktu!', 'Kategori: ' + p.cat, p.imps.map(photo), p.word) +
+    (O.admin ? '<div class="who" style="margin-top:26px">Kim kazandı?</div><div class="btns"><button class="big" data-a="owin" data-v="1">Sahtekâr</button><button class="big alt" data-a="owin" data-v="0">Masumlar</button></div><button class="link" style="width:100%;margin-top:12px" data-a="onext">Puansız yeni tur</button>' : '<p class="sub" style="margin-top:24px">Yönetici kazananı seçecek.</p>') + '</div>', { back: lv });
+  buz('news');
 }
 A.owin = v => {
   const f = v === '1', R2 = O.round; if (!R2) return;
@@ -245,7 +243,7 @@ function onScore(p) {
   if (!p || !Array.isArray(p.rows)) return;
   O.state = 'score'; stopTimer();
   const rows = p.rows.slice(0, 40).map(r => ({ n: String(r.n || '?'), p: +r.p || 0, d: +r.d || 0, i: +r.i || 0 }));
-  render(backBtn() + '<div class="center"><div class="who">Skor tablosu</div>' + scoreList(rows) + (O.admin ? '<button class="big" data-a="onext">Yeni tur</button>' : '<p class="sub">Yönetici yeni tur başlatacak.</p>') + '</div>', { back: lv });
+  render(backBtn() + '<div class="center"><h1>Skor tablosu</h1>' + scoreList(rows) + (O.admin ? '<button class="big" data-a="onext">Yeni tur</button>' : '<p class="sub">Yönetici yeni tur başlatacak.</p>') + '</div>', { back: lv });
 }
 function onResume(r) {
   if (O.admin || O.role || !r || !r.pay || !validRole(r.role) || !isCat(r.pay.cat)) return;

@@ -6,6 +6,8 @@ Kelimeyi bilmeyeni bulmaya dayalı parti oyunu. Derleme adımı yok; düz statik
 |---|---|
 | `index.html` | Sayfa iskeleti |
 | `style.css` | Tüm görünüm |
+| `suspects.js` | Oyuncu çizimleri (20 karakter, maskeli halleriyle) |
+| `fonts/` | Anton, Bitter ve Anonymous Pro'dan küçültülmüş yazı tipleri (SIL Open Font License 1.1) |
 | `words.js` | Kategoriler, kelimeler ve ipuçları (düzenlemesi kolay metin biçimi) |
 | `app.js` | Tek telefon modu ve ortak arayüz (internetsiz çalışır) |
 | `online.js` | Online oda. Yalnızca online moda girilince yüklenir; Supabase kütüphanesini de o an yükler |
@@ -18,6 +20,8 @@ Kelimeyi bilmeyeni bulmaya dayalı parti oyunu. Derleme adımı yok; düz statik
 ```
 Kelime: ipucu, ipucu, ipucu
 ```
+
+Yeni kategori için `ad`, `emoji`, `renk` (dosya kapağının rengi) ve `kelimeler` yeterli.
 
 İpuçları aynı kategorideki başka kelimelerde de geçmeli; böylece sahtekâra verilen ipucu kelimeyi ele vermez.
 Oyun, bir ipucunun kaç kelimede geçtiğine bakarak zorluk seviyesine göre seçim yapar.

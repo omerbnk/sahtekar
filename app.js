@@ -1,5 +1,5 @@
 /* Sahtekâr — tek telefon modu ve ortak arayüz.
- * Bu dosya internet gerektirmez. Online mod (online.js + Supabase) yalnızca
+ * Şüpheli çizimleri suspects.js, kelimeler words.js içinde. Bu dosya internet gerektirmez. Online mod (online.js + Supabase) yalnızca
  * kullanıcı "Online oda"ya girince yüklenir. */
 'use strict';
 
@@ -28,8 +28,7 @@ const CATS = {};
   }).filter(x => x.w && x.tags.length);
   const count = {};
   words.forEach(x => x.tags.forEach(t => { count[t] = (count[t] || 0) + 1; }));
-  const [acc, bg1, bg2] = c.renk.split(',');
-  CATS[c.ad] = { name: c.ad, emoji: c.emoji, acc, bg1, bg2, font: c.font, weight: c.kalinlik, radius: c.kose, deco: c.susler, label: c.not, words, count };
+  CATS[c.ad] = { name: c.ad, emoji: c.emoji, acc: c.renk, words, count };
 });
 const CAT_NAMES = Object.keys(CATS);
 const isCat = k => typeof k === 'string' && Object.prototype.hasOwnProperty.call(CATS, k);
@@ -73,6 +72,13 @@ const DEF = { players: ['', '', '', '', ''], imp: 1, min: 3, hint: 2, surp: fals
 const S = Object.assign({}, DEF, store.get('sk_set', {}));
 if (!Array.isArray(S.cats)) S.cats = DEF.cats.slice();
 S.cats = S.cats.filter(isCat);
+/* Yeni sürümle gelen kategoriler, o ana kadarki kategorilerin hepsini açık tutanlarda kendiliğinden açılır */
+{
+  const v2 = ['Yiyecek', 'Hayvanlar', 'Şehirler', 'Meslekler', 'Eşyalar', 'Sporlar', 'Futbolcular', 'Doğa', 'Mekanlar', 'Ulaşım', 'Film & Dizi', 'Bizden'];
+  const known = store.get('sk_known', v2);
+  if (known.every(k => !isCat(k) || S.cats.includes(k))) CAT_NAMES.forEach(k => { if (!S.cats.includes(k)) S.cats.push(k); });
+  store.set('sk_known', CAT_NAMES);
+}
 if (!Array.isArray(S.players) || S.players.length < 3) S.players = DEF.players.slice();
 if (typeof S.hint !== 'number') S.hint = S.hint === false ? 0 : 2;
 let score = store.get('sk_score', { pts: {}, last: {}, rounds: 0 });
@@ -94,7 +100,6 @@ let backFn = null, curFn = null, guard = false, ignorePop = false, modalDone = n
 function render(html, opt) {
   opt = opt || {};
   stopTimer();
-  if (!opt.keep) document.querySelectorAll('.cf').forEach(x => x.remove());
   const y = window.scrollY;
   app.innerHTML = '<div class="' + (opt.keep ? '' : 'screen') + '">' + (opt.wide ? html : '<div class="narrow">' + html + '</div>') + '</div>';
   window.scrollTo(0, opt.keep ? y : 0);
@@ -102,7 +107,7 @@ function render(html, opt) {
 }
 function show(fn) { curFn = fn; fn(false); }      // ekranı aç ve ayar değişince yenilenebilsin
 function refresh() { if (curFn) curFn(true); }
-const backBtn = () => '<button class="back" data-a="back"><span style="font-size:24px;line-height:1" aria-hidden="true">‹</span> Geri</button>';
+const backBtn = () => '<button class="back" data-a="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Geri</button>';
 
 /* Android/tarayıcı geri tuşu, ekrandaki Geri ile aynı işi yapar */
 function setBack(fn) {
@@ -145,34 +150,9 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const f = INPUT[e.target.dataset.in]; if (f) f(e.target); });
 
 /* ================= Tema, ses, titreşim, ekran kilidi ================= */
-const fonts = {};
-function loadFont(fam, w) {
-  const k = fam + w; if (fonts[k]) return; fonts[k] = 1;
-  const l = document.createElement('link'); l.rel = 'stylesheet';
-  l.href = 'https://fonts.googleapis.com/css2?family=' + fam.replace(/ /g, '+') + ':wght@' + w + '&display=swap';
-  document.head.appendChild(l);
-}
-function deco(es) {
-  const d = $('#deco'); d.innerHTML = ''; if (!es) return;
-  const a = es.split(' ');
-  for (let i = 0; i < 18; i++) {
-    const p = document.createElement('span'); p.textContent = a[i % a.length];
-    p.style.cssText = 'left:' + (i % 3 * 34 + Math.random() * 20 - 4) + '%;top:' + (Math.floor(i / 3) * 17 + Math.random() * 10) + '%;font-size:' + (36 + Math.random() * 40) + 'px;transform:rotate(' + (Math.random() * 60 - 30) + 'deg);animation-delay:-' + Math.random() * 8 + 's';
-    d.appendChild(p);
-  }
-}
 function theme(k) {
-  const r = document.documentElement.style, b = document.body.style;
-  ['--acc', '--f', '--fw', '--r'].forEach(p => r.removeProperty(p));
-  b.background = ''; b.backgroundColor = ''; deco('');
-  const meta = $('meta[name=theme-color]');
-  if (!isCat(k)) { if (meta) meta.content = '#1a1330'; return; }
-  const C = CATS[k];
-  loadFont(C.font, C.weight);
-  r.setProperty('--acc', C.acc); r.setProperty('--f', "'" + C.font + "'"); r.setProperty('--fw', C.weight); r.setProperty('--r', C.radius + 'px');
-  b.background = 'radial-gradient(120% 60% at 50% 0%,' + C.bg1 + ' 0%,' + C.bg2 + ' 65%)'; b.backgroundColor = C.bg2;
-  if (meta) meta.content = C.bg2;
-  deco(C.deco);
+  const r = document.documentElement.style;
+  if (isCat(k)) r.setProperty('--c', CATS[k].acc); else r.removeProperty('--c');
 }
 let AC = null;
 function unlockAudio() {
@@ -188,10 +168,24 @@ function tone(f, d, at, type, vol) {
     o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
+/* Kâğıt hışırtısı ve mühür için süzülmüş gürültü */
+function noise(d, at, freq, vol, type) {
+  if (!AC) return;
+  try {
+    const n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), x = b.getChannelData(0);
+    for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
+    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = b; f.type = type || 'bandpass'; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(AC.destination); s.start(AC.currentTime + (at || 0));
+  } catch (e) {}
+}
 function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 function buz(kind) {
   if (!S.snd) return;
-  if (kind === 'card') { tone(520, 0.12); vib(40); }
+  if (kind === 'card') { noise(0.28, 0, 2600, 0.35); vib(30); }
+  else if (kind === 'shut') noise(0.16, 0, 1500, 0.3);
+  else if (kind === 'stamp') { tone(78, 0.22, 0, 'sine', 0.5); noise(0.09, 0, 500, 0.8, 'lowpass'); vib(70); }
+  else if (kind === 'news') { for (let i = 0; i < 4; i++) noise(0.16, i * 0.14, 1800 + i * 300, 0.3); }
   else if (kind === 'tick') tone(880, 0.06, 0, 'square', 0.05);
   else if (kind === 'end') { tone(660, 0.4); tone(880, 0.5, 0.35); vib([200, 100, 200]); }
   else if (kind === 'drum') { for (let i = 0; i < 14; i++) tone(110 + i * 6, 0.08, i * 0.12, 'triangle', 0.18); }
@@ -207,20 +201,56 @@ async function wake(on) {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantWake) wake(true); });
-function confetti(set) {
-  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  for (let i = 0; i < 42; i++) {
-    const s = document.createElement('span'); s.className = 'cf'; s.textContent = pick(set); s.setAttribute('aria-hidden', 'true');
-    s.style.left = Math.random() * 100 + 'vw'; s.style.animationDuration = (2.2 + Math.random() * 2) + 's';
-    s.style.animationDelay = Math.random() * 0.7 + 's'; s.style.fontSize = (16 + Math.random() * 20) + 'px';
-    document.body.appendChild(s); setTimeout(() => s.remove(), 5500);
-  }
-}
-
 /* ================= Ortak parçalar ================= */
-const AV = ['🦊', '🐼', '🐸', '🐙', '🦄', '🐯', '🐨', '🐵', '🦉', '🐳', '🐞', '🦋', '🐲', '🦁', '🐧', '🐢', '🐰', '🦖', '🐝', '🐮'];
-function avIdx(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; }
-function avatar(i, cls) { return '<span class="av ' + (cls || '') + '" style="--h:' + (i * 47) % 360 + '" aria-hidden="true">' + AV[i % AV.length] + '</span>'; }
+function avIdx(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 20; }
+function avatar(i) { return '<span class="av">' + suspect(i) + '</span>'; }
+/* Sabıka fotoğrafı. masked: kişi sahtekâr çıktıysa maskeli çizilir */
+function mug(i, name, cls, masked) { return '<span class="mug ' + (cls || '') + '"><span class="wall">' + suspect(i, masked) + '</span><b>' + esc(name) + '</b></span>'; }
+
+/* Dosya: kapağı sola çekilerek ya da dokunarak açılır, tekrar dokununca kapanır */
+const FILE_OPEN = 150;
+function fileHTML(cat, i, name, sheet) {
+  return '<div class="file" id="file" data-a="file" role="button" tabindex="0" aria-expanded="false" aria-label="' + esc(name) + ' için dosyayı aç">' +
+    '<span class="tab">' + CATS[cat].emoji + ' ' + esc(cat) + '</span><div class="sheet">' + sheet + '</div>' +
+    '<div class="cover"><div class="out">' + mug(i, name) + '<span class="stamp">GİZLİ</span><p>Sadece sen bak.<br>Kapağı sola çek ya da dokun.</p></div><div class="in"></div></div></div>';
+}
+function sheetHTML(o) {   // o: {imp, word, hints, note}
+  if (o.imp) return '<span class="stamp">SAHTEKÂR</span><div class="k" style="margin-top:44px">Gizli kelime</div><span class="redact" role="img" aria-label="Karartılmış"></span>' +
+    (o.hints.length ? '<div class="k">' + (o.hints.length > 1 ? 'İpuçların' : 'İpucun') + '</div>' + o.hints.map(h => '<div class="hint">' + esc(h) + '</div>').join('') : '') +
+    '<p class="note">Kelimeyi bilmiyorsun. Fark ettirme!</p>';
+  return '<div class="k">Gizli kelime</div><div class="typed">' + esc(o.word) + '</div><p class="note">' + (o.note || 'Sahtekâra belli etmeden anlat.') + '</p>';
+}
+function fileAngle(f, a) { f.style.setProperty('--a', a); f.classList.toggle('peek', a > 0); }
+function fileSet(open) {
+  const f = $('#file'); if (!f) return;
+  f.classList.remove('drag'); f.classList.toggle('open', open); f.setAttribute('aria-expanded', open);
+  fileAngle(f, open ? FILE_OPEN : 0); buz(open ? 'card' : 'shut');
+  const n = $('#nx'); if (open && n) n.classList.add('on');
+}
+let drag = null, dragEnd = 0;
+A.file = () => { if (Date.now() - dragEnd > 250) fileSet(!$('#file').classList.contains('open')); };
+document.addEventListener('pointerdown', e => {
+  const f = e.target.closest && e.target.closest('#file'); if (!f || !e.isPrimary) return;
+  const from = f.classList.contains('open') ? FILE_OPEN : 0;
+  drag = { f, id: e.pointerId, x: e.clientX, from, ang: from, w: f.offsetWidth, on: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = drag.x - e.clientX;
+  if (!drag.on) {
+    if (Math.abs(dx) < 8) return;
+    drag.on = true; drag.f.classList.add('drag'); try { drag.f.setPointerCapture(e.pointerId); } catch (x) {}
+  }
+  drag.ang = Math.max(0, Math.min(FILE_OPEN, drag.from + dx / (drag.w * 0.75) * FILE_OPEN));
+  fileAngle(drag.f, drag.ang);
+});
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; if (!d.on) return;
+  dragEnd = Date.now(); fileSet(d.ang > (d.from ? 100 : 50));
+}));
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'file') { e.preventDefault(); A.file(); } });
+
 function stepRow(t, k, u) {
   const v = k === 'min' && !S.min ? 'Kapalı' : S[k] + (u ? ' ' + u : '');
   return '<div class="row"><b>' + t + '</b><div class="step"><button data-a="step" data-v="-1" data-k="' + k + '" aria-label="' + t + ' azalt">−</button><span aria-live="polite">' + v + '</span><button data-a="step" data-v="1" data-k="' + k + '" aria-label="' + t + ' artır">+</button></div></div>';
@@ -230,21 +260,19 @@ function togRow(t, s, k) {
 }
 function hintRow() {
   const L = ['Kapalı', 'Zor', 'Normal', 'Kolay'];
-  return '<div class="row wrap"><b>Sahtekâra ipucu<small>Kolay: iki net ipucu · Zor: genel bir ipucu</small></b><div class="seg" role="group" aria-label="İpucu">' +
+  return '<div class="row wrap"><b>Sahtekâra ipucu<small>Kolayda iki net ipucu, zorda tek ve genel bir ipucu</small></b><div class="seg" role="group" aria-label="İpucu">' +
     L.map((l, i) => '<button data-a="hint" data-v="' + i + '" aria-pressed="' + (S.hint === i) + '">' + l + '</button>').join('') + '</div></div>';
 }
 function catBox() {
-  return '<h2>Kategoriler <span><em class="cnt">' + S.cats.length + '/' + CAT_NAMES.length + '</em><button data-a="cats" data-v="1">Hepsi</button><button data-a="cats" data-v="0">Temizle</button></span></h2><div class="cats">' +
-    CAT_NAMES.map(k => { const C = CATS[k]; return '<button class="cat" data-a="cat" data-v="' + esc(k) + '" aria-pressed="' + S.cats.includes(k) + '" style="--c:' + C.acc + '"><i aria-hidden="true">' + C.emoji + '</i><b>' + esc(k) + '</b><small>' + C.words.length + ' kelime</small></button>'; }).join('') +
-    '</div><div class="err" role="alert">' + esc(err) + '</div>';
+  return '<h2>Kategoriler <span>' + S.cats.length + '/' + CAT_NAMES.length + '<button data-a="cats" data-v="1">Hepsi</button><button data-a="cats" data-v="0">Temizle</button></span></h2><div class="cats">' +
+    CAT_NAMES.map(k => { const C = CATS[k]; return '<button class="cat" data-a="cat" data-v="' + esc(k) + '" aria-pressed="' + S.cats.includes(k) + '" style="--c:' + C.acc + '"><i aria-hidden="true">' + C.emoji + '</i><span><b>' + esc(k) + '</b><small>' + C.words.length + ' kelime</small></span></button>'; }).join('') + '</div>';
 }
-function ringHTML() {
-  return '<div class="ring" id="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bgc" cx="50" cy="50" r="44"/><circle class="fg" id="ringfg" cx="50" cy="50" r="44" stroke-dasharray="276.46" stroke-dashoffset="0"/></svg><div class="tm" id="tm" role="timer"></div></div>';
-}
+const startDock = a => '<div class="dock"><div class="err" role="alert">' + esc(err) + '</div><button class="big" data-a="' + a + '">Oyunu başlat</button></div>';
+const LAMP = '<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M60 0v24" stroke="#081c19" stroke-width="4"/><path d="M50 22h20l4 10c20 5 32 17 36 32H10c4-15 16-27 36-32z" fill="#2f7d6b"/><path d="M10 64h100v5H10z" fill="#1d5548"/><ellipse cx="60" cy="68" rx="17" ry="4" fill="#fff0bd"/></svg>';
+function ringHTML() { return '<div class="lamp" id="ring">' + LAMP + '<div class="cone"></div><div class="tm" id="tm" role="timer"></div></div>'; }
 function drawRing(left, total) {
   const r = $('#ring'); if (!r) return false;
-  const f = total ? Math.max(0, left) / total : 0;
-  $('#ringfg').style.strokeDashoffset = 276.46 * (1 - f);
+  r.style.setProperty('--f', total ? Math.max(0, left) / total : 0);
   r.classList.toggle('warn', left > 0 && left <= 10); r.classList.toggle('end', left <= 0);
   $('#tm').textContent = left <= 0 ? 'Süre doldu' : fmt(left);
   return true;
@@ -254,9 +282,8 @@ function stopTimer() { clearInterval(tid); tid = 0; }
 function scoreList(rows) {
   rows = rows.slice().sort((a, b) => b.p - a.p);
   const max = Math.max(1, ...rows.map(r => r.p));
-  return '<div style="margin:14px 0 4px">' + rows.map((x, i) =>
-    '<div class="sc' + (i === 0 && x.p > 0 ? ' first' : '') + '"><span class="bar" style="width:' + (x.p / max * 100) + '%"></span>' + avatar(x.i) +
-    '<b>' + (i === 0 && x.p > 0 ? '🏆 ' : '') + esc(x.n) + '</b><span class="d">' + (x.d ? '+' + x.d : '') + '</span><span class="p">' + x.p + '</span></div>').join('') + '</div>';
+  return '<ol class="scl">' + rows.map((x, i) =>
+    '<li class="sc' + (x.p === max && x.p > 0 ? ' first' : '') + '">' + avatar(x.i) + '<b>' + esc(x.n) + '</b><span class="d">' + (x.d ? '+' + x.d : '') + '</span><span class="p">' + x.p + '</span><span class="bar" style="width:' + (x.p / max * 100) + '%"></span></li>').join('') + '</ol>';
 }
 
 /* Ayar eylemleri (tek telefon ve online lobi ortak) */
@@ -271,33 +298,70 @@ A.cat = k => { if (!isCat(k)) return; S.cats = S.cats.includes(k) ? S.cats.filte
 A.cats = v => { S.cats = v === '1' ? CAT_NAMES.slice() : []; err = ''; saveSet(); refresh(); };
 
 /* ================= Ana sayfa ================= */
+const ICON = {
+  phone: '<svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="16" height="28" rx="4"/><path d="M15 26h4"/></svg>',
+  room: '<svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="11" width="11" height="19" rx="3"/><rect x="20" y="11" width="11" height="19" rx="3"/><path d="M9 5.500c5-3 11-3 16 0"/></svg>',
+  back: '<svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 9h9l3 4h14v15H4z"/><path d="M13 20h9m-3.500-4l4 4-4 4"/></svg>'
+};
+/* Teşhis duvarı: el feneri parmağı izler. Beş kişiden biri maskelidir; dokununca kim olduğu söylenir */
+let LU = null;
+function lineupPeople() {
+  LU = { ids: shuffle([...Array(20).keys()]).slice(0, 5), imp: rnd(5) };
+  const tall = shuffle([0, 10, 20, 32, 44]);
+  return LU.ids.map((p, i) => '<span style="margin-bottom:-' + tall[i] + 'px">' + suspect(p, i === LU.imp, true) + '</span>').join('');
+}
+function lineupMove(el, x, y) { el.style.setProperty('--x', x + 'px'); el.style.setProperty('--y', y + 'px'); }
+function lineupStart() {
+  const el = $('#lineup'); if (!el) return;
+  let auto = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const at = e => { auto = false; const r = el.getBoundingClientRect(); lineupMove(el, e.clientX - r.left, e.clientY - r.top); return (e.clientX - r.left) / r.width; };
+  el.addEventListener('pointermove', at); el.addEventListener('pointerdown', at);
+  el.addEventListener('click', e => {
+    if (el.querySelector('.stamp')) return;
+    const i = Math.max(0, Math.min(4, Math.floor((at(e) - 0.05) / 0.18))), hit = i === LU.imp;
+    unlockAudio(); buz('stamp');
+    const s = document.createElement('span'); s.className = 'stamp' + (hit ? '' : ' ok'); s.textContent = hit ? 'YAKALANDI!' : 'MASUM'; s.setAttribute('role', 'status');
+    el.appendChild(s);
+    setTimeout(() => { if (!el.isConnected) return; s.remove(); if (hit) el.querySelector('.ppl').innerHTML = lineupPeople(); }, hit ? 1500 : 800);
+  });
+  const t0 = performance.now();
+  (function sweep(t) {
+    if (!auto || !el.isConnected) return;
+    const w = el.clientWidth, h = el.clientHeight, a = (t - t0) / 1000;
+    lineupMove(el, w * (0.5 - 0.36 * Math.cos(a * 0.7)), h * (0.5 + 0.06 * Math.sin(a * 1.3)));
+    requestAnimationFrame(sweep);
+  })(t0);
+}
+
 function home() {
-  curFn = null; theme(); deco('🕵️ 🎭 ❓ 🔍 🎲 🃏'); wake(false);
+  curFn = null; theme(); wake(false);
   const live = R && R.phase && Date.now() - R.t < 6 * 3600e3;
   const os = onlineSess();
-  render('<div class="hm"><div class="logo" aria-hidden="true">🕵️</div><h1 class="ttl">Sahtekâr<em>.</em></h1><p class="tag">Kelimeyi bilmeyeni bul.</p>' +
-    (live ? '<button class="mode c" data-a="resume"><i aria-hidden="true">⏯️</i><div><b>Tura devam et</b><span>' + esc(R.cat) + ' · ' + R.names.length + ' oyuncu</span></div></button>' : '') +
-    (os ? '<button class="mode b" data-a="oresume"><i aria-hidden="true">↩️</i><div><b>Odaya geri dön</b><span>' + esc(os.code) + ' · ' + esc(os.name) + (os.admin ? ' · yönetici' : '') + '</span></div></button>' : '') +
-    '<button class="mode" data-a="setup"><i aria-hidden="true">📱</i><div><b>Tek telefon</b><span>Telefon elden ele dolaşır. İnternetsiz çalışır.</span></div></button>' +
-    '<button class="mode b" data-a="online"><i aria-hidden="true">🌐</i><div><b>Online oda</b><span>Herkes kendi telefonundan kodla katılır</span></div></button>' +
-    '<div class="how"><div><i aria-hidden="true">🃏</i>Kartını gör</div><div><i aria-hidden="true">🗣️</i>Konuş, oyla</div><div><i aria-hidden="true">🔍</i>Sahtekârı bul</div></div>' +
-    '<button class="mini" style="width:100%;flex:none;margin-top:14px;padding:14px" data-a="rules">❓ Nasıl oynanır?</button>' +
-    '<p class="foot">' + CAT_NAMES.length + ' kategori · ' + CAT_NAMES.reduce((a, k) => a + CATS[k].words.length, 0) + ' kelime</p></div>');
+  const mode = (cls, a, ic, t, d) => '<button class="mode ' + cls + '" data-a="' + a + '">' + ICON[ic] + '<div><b>' + t + '</b><span>' + d + '</span></div></button>';
+  render('<div class="hm"><h1 class="ttl">Sahtekâr</h1><p class="tag">Kelimeyi bilmeyeni bul.</p>' +
+    '<div class="lineup" id="lineup" role="img" aria-label="Duvar önünde beş şüpheli. Biri maskeli."><div class="nums" aria-hidden="true">190\n180\n170\n160\n150\n140\n130\n120</div><div class="ppl">' + lineupPeople() + '</div><div class="dark"></div></div>' +
+    '<p class="cap">Feneri gezdir, maskeliyi görünce dokun.</p>' +
+    (live ? mode('first', 'resume', 'back', 'Tura devam et', esc(R.cat) + ', ' + R.names.length + ' oyuncu') : '') +
+    (os ? mode('first', 'oresume', 'back', 'Odaya geri dön', esc(os.code) + ', ' + esc(os.name) + (os.admin ? ' (yönetici)' : '')) : '') +
+    mode(live || os ? '' : 'first', 'setup', 'phone', 'Tek telefon', 'Telefon elden ele dolaşır, internet gerekmez') +
+    mode('', 'online', 'room', 'Online oda', 'Herkes kendi telefonundan kodla katılır') +
+    '<div class="foot"><button class="link" data-a="rules">Nasıl oynanır?</button><span>' + CAT_NAMES.length + ' kategoride ' + CAT_NAMES.reduce((a, k) => a + CATS[k].words.length, 0) + ' kelime</span></div></div>');
+  lineupStart();
 }
 A.home = home;
 A.rules = () => {
   curFn = null; theme();
-  const rows = [
-    ['🃏', 'Kartını gizlice gör', 'Telefon sırayla dolaşır. Herkes kartına dokunup gizli kelimeyi görür. Sahtekâr kelimeyi bilmez; kategoriyi ve ayara göre bir ipucu görür.'],
-    ['🗣️', 'Sırayla konuşun', 'Sırayla kelimeyle ilgili tek bir şey söyleyin. Çok açık olursa sahtekâr anlar, çok belirsiz olursa şüpheli görünürsün.'],
-    ['🗳️', 'Oylayın', 'Süre bitince tartışıp en şüpheli kişiyi seçin. Seçilen kişi masumsa sahtekâr kazanır.'],
-    ['🎯', 'Son şans', 'Sahtekâr yakalanırsa kelimeyi şıklar arasından tahmin eder. Bilirse yine kazanır!'],
-    ['🎭', 'Gizli sahtekâr', 'Bu modda sahtekâr benzer bir kelime görür ve sahtekâr olduğunu bilmez. Yakalanırsa herkes kazanır.'],
-    ['🏆', 'Puan', 'Sahtekâr kazanırsa 2 puan, masumlar kazanırsa her biri 1 puan alır. Sürpriz turda sahtekâr yokken birini suçlarsanız o kişi 2 puan alır.']
-  ];
-  render(backBtn() + '<h1>Nasıl oynanır?</h1><div style="margin-top:14px">' + rows.map(r =>
-    '<div class="row" style="align-items:flex-start;gap:14px;justify-content:flex-start"><span style="font-size:32px" aria-hidden="true">' + r[0] + '</span><div style="flex:1"><b>' + r[1] + '</b><small style="font-size:14px;margin-top:4px;line-height:1.4">' + r[2] + '</small></div></div>').join('') +
-    '</div><button class="big go" data-a="home">Anladım</button>', { back: home });
+  const li = r => '<li><b>' + r[0] + '</b>' + r[1] + '</li>';
+  render(backBtn() + '<h1>Nasıl oynanır?</h1><ol class="rules num">' + [
+    ['Dosyanı gizlice aç', 'Telefon sırayla dolaşır. Herkes kapağı çekip gizli kelimeyi görür. Sahtekârın kelimesi karartılmıştır; o yalnızca kategoriyi ve ayara göre ipucunu görür.'],
+    ['Sırayla konuşun', 'Kelimeyle ilgili tek bir şey söyleyin. Çok açık olursa sahtekâr anlar, çok belirsiz olursa şüpheli görünürsün.'],
+    ['Oylayın', 'Süre bitince tartışıp en şüpheli kişiyi seçin. Seçtiğiniz kişi masumsa sahtekâr kazanır.'],
+    ['Son şans', 'Yakalanan sahtekâr kelimeyi şıklar arasından tahmin eder. Bilirse yine kazanır.']
+  ].map(li).join('') + '</ol><h2>Ek kurallar</h2><ul class="rules">' + [
+    ['Gizli sahtekâr', 'Sahtekâr benzer bir kelime görür ve sahtekâr olduğunu bilmez. Yakalanırsa masumlar kazanır.'],
+    ['Sürpriz tur', 'Bazı turlarda hiç sahtekâr olmaz. Birini boş yere suçlarsanız o kişi 2 puan alır.'],
+    ['Puan', 'Sahtekâr kazanırsa 2 puan alır. Masumlar kazanırsa her masum 1 puan alır.']
+  ].map(li).join('') + '</ul><button class="big" data-a="home">Anladım</button>', { back: home });
 };
 
 /* ================= Kurulum ================= */
@@ -309,14 +373,14 @@ function setup(keep) {
     (n > 3 ? '<button class="x" data-a="pdel" data-v="' + i + '" aria-label="Oyuncu ' + (i + 1) + ' çıkar">×</button>' : '') + '</div>').join('') +
     (n < 20 ? '<button class="add" data-a="padd">+ Oyuncu ekle</button>' : '');
   const hasScore = Object.keys(score.pts).length > 0;
-  render(backBtn() + '<h1>Sahtekâr</h1><p class="sub">Telefon elden ele dolaşır. Biri hariç herkes kelimeyi bilir.</p>' +
-    '<div class="split"><div><h2>Oyuncular <span><em class="cnt">' + n + ' kişi</em></span></h2>' + players +
-    '<h2>Oyun</h2>' + stepRow('Sahtekâr sayısı', 'imp', '') + stepRow('Tartışma süresi', 'min', 'dk') +
+  render(backBtn() + '<h1>Yeni dosya</h1>' +
+    '<div class="split"><div><h2>Oyuncular <span>' + n + ' kişi</span></h2>' + players +
+    '<h2>Ayarlar</h2>' + stepRow('Sahtekâr sayısı', 'imp', '') + stepRow('Tartışma süresi', 'min', 'dk') +
     (S.under ? '' : hintRow()) +
     togRow('Gizli sahtekâr', 'Sahtekâr benzer bir kelime görür, sahtekâr olduğunu bilmez', 'under') +
-    togRow('Sürpriz tur', 'Bazen hiç sahtekâr olmaz', 'surp') + togRow('Ses ve titreşim', 'Kart, süre ve sonuçta', 'snd') +
-    (hasScore ? '<button class="mini" style="width:100%;margin-top:4px;padding:12px" data-a="scores">🏆 Skor tablosu (' + score.rounds + ' tur)</button>' : '') +
-    '</div><div>' + catBox() + '</div></div><button class="big go" data-a="start">Oyunu başlat</button>', { wide: true, keep, back: home });
+    togRow('Sürpriz tur', 'Bazen hiç sahtekâr olmaz', 'surp') + togRow('Ses ve titreşim', 'Dosya, süre ve sonuçta', 'snd') +
+    (hasScore ? '<button class="mini" style="width:100%;margin-top:18px" data-a="scores">Skor tablosu (' + score.rounds + ' tur)</button>' : '') +
+    '</div><div>' + catBox() + '</div></div>' + startDock('start'), { wide: true, keep, back: home });
 }
 A.setup = () => show(setup);
 INPUT.pname = el => { S.players[+el.dataset.i] = el.value.slice(0, 14); saveSet(); };
@@ -367,45 +431,24 @@ function phase(p) { R.phase = p; saveRound(); go(); }
 async function quit() {
   if (await ask('Tur iptal edilsin mi? Bu turun puanı yazılmaz.', 'Turu iptal et', 'Devam et')) { R = null; saveRound(); show(setup); }
 }
-const pillTop = () => '<div class="topbar">' + backBtn() + '<span class="pill">' + CATS[R.cat].emoji + ' Tur ' + R.no + '</span></div>';
+const pillTop = () => '<div class="topbar">' + backBtn() + '<span class="pill">Tur ' + R.no + '</span></div>';
 
-function cardHTML(i) {
-  const C = CATS[R.cat], imp = R.imps.includes(i);
-  if (imp && !R.under) {
-    return '<div class="card imp"><div class="k">Senin rolün</div><div class="w">SAHTEKÂR</div><div class="k">Kategori: ' + esc(R.cat) + '</div>' +
-      R.hints.map((h, j) => '<div class="hint"><small>' + (R.hints.length > 1 ? 'İpucu ' + (j + 1) : 'İpucu') + '</small>“' + esc(h) + '”</div>').join('') +
-      '</div><p class="sub" style="margin-top:12px">Kelimeyi bilmiyorsun. Fark ettirme!</p>';
-  }
-  const w = imp ? R.alt : R.word;
-  return '<div class="card"><div class="k">Kategori: ' + esc(R.cat) + '</div><div class="w">' + esc(w) + '</div><div class="k">' + esc(C.label) + '</div></div>' +
-    '<p class="sub" style="margin-top:12px">' + (R.under ? 'Aranızda farklı kelimeyi gören biri var. O sen olabilirsin!' : 'Sahtekâra belli etmeden anlat.') + '</p>';
-}
 function pass() {
-  const i = R.i, last = i === R.names.length - 1;
-  render(pillTop() + '<div class="center"><div class="who">Telefonu ver</div>' + avatar(i, 'l') + '<div class="name" style="margin-bottom:8px">' + esc(R.names[i]) + '</div>' +
-    '<div class="flip" id="flip" data-a="flip" role="button" tabindex="0" aria-label="Kartı çevir"><div class="in">' +
-    '<div class="face front"><div class="q" aria-hidden="true">' + CATS[R.cat].emoji + '</div><p>Sadece sen bak.<br>Kartı çevirmek için dokun</p></div>' +
-    '<div class="face backs">' + cardHTML(i) + '</div></div></div>' +
-    '<button class="big alt" id="nx" data-a="next" style="visibility:hidden">' + (last ? 'Gizle ve oyuna geç' : 'Gizle, sıradaki: ' + esc(R.names[i + 1])) + '</button></div>', { back: quit });
+  const i = R.i, last = i === R.names.length - 1, imp = R.imps.includes(i);
+  const sheet = sheetHTML(imp && !R.under ? { imp: 1, hints: R.hints } : { word: imp ? R.alt : R.word, note: R.under ? 'Aranızda farklı kelimeyi gören biri var. O sen olabilirsin!' : '' });
+  render(pillTop() + '<div class="center"><div class="who">Telefonu ver</div><div class="name" style="margin:0">' + esc(R.names[i]) + '</div>' + fileHTML(R.cat, i, R.names[i], sheet) +
+    '<button class="big" id="nx" data-a="next">' + (last ? 'Kapat ve oyuna geç' : 'Kapat, sıradaki: ' + esc(R.names[i + 1])) + '</button></div>', { back: quit });
 }
-A.flip = () => {
-  const f = $('#flip'); if (!f) return;
-  const open = f.classList.toggle('open');
-  if (open) { buz('card'); $('#nx').style.visibility = 'visible'; }
-  // kartın arka yüzü kartın boyuna göre uzayabilsin
-  const back = f.querySelector('.backs'); f.querySelector('.in').style.minHeight = Math.max(270, back.scrollHeight) + 'px';
-};
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'flip') { e.preventDefault(); A.flip(); } });
 A.next = () => { R.i++; if (R.i >= R.names.length) phase('play'); else { saveRound(); pass(); } };
 
 function play() {
   const T = R.timer, total = R.min * 60;
-  const ctl = !R.min ? '' : ringHTML() + '<div class="btns">' +
-    (T.run ? '<button class="big alt" data-a="tpause">⏸ Duraklat</button>' : (T.left > 0 ? '<button class="big alt" data-a="tstart">▶ ' + (T.left < total ? 'Devam' : 'Süreyi başlat') + '</button>' : '')) +
-    (T.left < total || T.run ? '<button class="big ghost" style="flex:0 0 72px" data-a="treset" aria-label="Süreyi sıfırla">↺</button>' : '') + '</div>';
-  render(pillTop() + '<div class="center"><div class="who">İlk başlayan</div>' + avatar(R.start, 'm') + '<div class="name" style="font-size:clamp(30px,10vw,48px);margin-bottom:6px">' + esc(R.names[R.start]) + '</div>' +
-    '<p class="sub">Sırayla kelimeyle ilgili bir şey söyleyin, sonra birlikte sahtekârı oylayın.</p>' + ctl +
-    '<button class="big" data-a="tovote">🗳️ Oylamaya geç</button></div>', { back: quit });
+  const ctl = !R.min ? '' : '<div class="btns">' +
+    (T.run ? '<button class="big alt" data-a="tpause">Duraklat</button>' : (T.left > 0 ? '<button class="big alt" data-a="tstart">' + (T.left < total ? 'Devam et' : 'Süreyi başlat') + '</button>' : '')) +
+    (T.left < total || T.run ? '<button class="big ghost" data-a="treset">Baştan al</button>' : '') + '</div>';
+  render(pillTop() + '<div class="center">' + (R.min ? ringHTML() : '') + '<div class="first1">' + avatar(R.start) + '<div><div class="who">İlk konuşan</div><div class="name">' + esc(R.names[R.start]) + '</div></div></div>' +
+    '<p class="sub">Sırayla kelimeyle ilgili tek bir şey söyleyin, sonra en şüpheliyi oylayın.</p>' + ctl +
+    '<button class="big" data-a="tovote">Oylamaya geç</button></div>', { back: quit });
   if (R.min) runLocalTimer();
 }
 function timerLeft() { const T = R.timer; return T.run ? Math.max(0, Math.ceil((T.end - Date.now()) / 1000)) : T.left; }
@@ -429,9 +472,9 @@ A.treset = () => { R.timer = { run: false, left: R.min * 60, end: 0 }; saveRound
 A.tovote = () => { if (R.timer.run) { R.timer.left = timerLeft(); R.timer.run = false; } phase('vote'); };
 
 function vote() {
-  render(pillTop() + '<h1 style="font-size:36px;margin-top:4px">Kimi seçtiniz?</h1><p class="sub">Tartışın, oylayın ve en çok oyu alan kişiye dokunun.</p><div class="vote">' +
-    R.names.map((n, i) => '<button data-a="pickv" data-v="' + i + '">' + avatar(i, 'm') + esc(n) + '</button>').join('') +
-    (R.surp ? '<button class="none" data-a="pickv" data-v="-1"><span class="av m" style="--h:0;background:var(--line)" aria-hidden="true">🙅</span>Sahtekâr yok</button>' : '') +
+  render(pillTop() + '<h1>Kimi seçtiniz?</h1><p class="sub">Tartışın, oylayın ve en çok oyu alan kişiye dokunun.</p><div class="vote">' +
+    R.names.map((n, i) => '<button class="mug" data-a="pickv" data-v="' + i + '"><span class="wall">' + suspect(i) + '</span><b>' + esc(n) + '</b></button>').join('') +
+    (R.surp ? '<button class="mug none" data-a="pickv" data-v="-1">Sahtekâr yok</button>' : '') +
     '</div>', { back: () => phase('play') });
 }
 A.pickv = async v => {
@@ -441,7 +484,7 @@ A.pickv = async v => {
   R.choice = c; saveRound();
   if (c < 0) return finish(R.imps.length ? 'imp-none' : 'crew-none');
   R.phase = 'sus'; saveRound();
-  render('<div class="center sus">' + avatar(c, 'l') + '<div class="name">' + esc(R.names[c]) + '</div><div class="who dots">Sahtekâr mı</div></div>', { back: null });
+  render('<div class="center sus">' + mug(c, R.names[c], 'xl') + '<div class="who dots" style="margin-top:22px;font-size:22px">Sahtekâr mı</div></div>', { back: null });
   buz('drum'); setTimeout(() => { if (R && R.phase === 'sus') phase('accused'); }, 2100);
 };
 function accused() {
@@ -450,16 +493,16 @@ function accused() {
   if (!R.imps.length) next = '<button class="big" data-a="fin" data-v="fooled">Sonucu gör</button>';
   else if (!imp) next = '<p class="sub" style="margin-top:14px">Masum birini seçtiniz!</p><button class="big" data-a="fin" data-v="imp-wrong">Sonucu gör</button>';
   else if (R.under) next = '<p class="sub" style="margin-top:14px">Gizli sahtekâr yakalandı!</p><button class="big" data-a="fin" data-v="crew-caught">Sonucu gör</button>';
-  else next = '<p class="sub" style="margin-top:14px">Ama son bir şansı var: kelimeyi tahmin ederse yine kazanır.</p><button class="big" data-a="toguess">🎯 Son şans: tahmin et</button><p class="sub" style="margin-top:10px">Telefonu sahtekâra verin.</p>';
-  render('<div class="center">' + avatar(c, 'l') + '<div class="name" style="margin-bottom:6px">' + esc(R.names[c]) + '</div>' +
-    '<div><span class="stamp ' + (imp ? 'ok' : 'bad') + '">' + (imp ? 'SAHTEKÂR!' : 'MASUM!') + '</span></div>' + next + '</div>', { back: null });
-  imp ? buz('win') : buz('lose');
+  else next = '<p class="sub" style="margin-top:14px">Ama son bir şansı var: kelimeyi tahmin ederse yine kazanır.</p><button class="big" data-a="toguess">Son şans: kelimeyi tahmin et</button><p class="sub" style="margin-top:10px">Telefonu sahtekâra verin.</p>';
+  render('<div class="center">' + mug(c, R.names[c], 'xl', imp) +
+    '<div><span class="stamp on' + (imp ? '' : ' ok') + '">' + (imp ? 'SAHTEKÂR' : 'MASUM') + '</span></div>' + next + '</div>', { back: null });
+  buz('stamp'); imp ? buz('win') : buz('lose');
 }
 A.fin = v => finish(v);
 A.toguess = () => { R.opts = R.opts || guessOptions(R.cat, R.word); phase('guess'); };
 function guess() {
   const c = R.choice;
-  render('<div class="center"><div class="who">' + avatar(c) + ' ' + esc(R.names[c]) + ', telefon sende</div><h1 style="font-size:34px;margin:10px 0 2px">Kelime hangisiydi?</h1><p class="sub">Kategori: ' + esc(R.cat) + '</p><div class="opts">' +
+  render('<div class="center"><div class="who">' + esc(R.names[c]) + ', telefon sende</div><h1 style="margin:6px 0">Kelime hangisiydi?</h1><p class="sub">Kategori: ' + esc(R.cat) + '</p><div class="opts">' +
     R.opts.map(w => '<button data-a="guessw" data-v="' + esc(w) + '">' + esc(w) + '</button>').join('') + '</div></div>', { back: null });
 }
 A.guessw = w => { R.guess = w; finish(w === R.word ? 'imp-guess' : 'crew-guess'); };
@@ -480,27 +523,25 @@ function finish(outcome) {
     score.last = d; score.rounds++; R.applied = true; saveScore();
   }
   R.phase = 'result'; saveRound(); go();
-  if (outcome.startsWith('crew')) { buz('win'); confetti(['🎉', '🎊', '✨', '⭐', '🥳']); }
-  else { buz('lose'); confetti(['😈', '🎭', '🕵️', '💀']); }
+  buz('news'); buz(outcome.startsWith('crew') ? 'win' : 'lose');
+}
+function newsHTML(title, text, pics, word, extra, no) {
+  return '<div class="news"><div class="head"><b>Sahtekâr Postası</b><span>' + (no ? 'Tur ' + no : 'Son baskı') + '</span></div><h1>' + esc(title) + '</h1><div class="body' + (pics.length > 1 ? ' multi' : '') + '">' +
+    (pics.length ? '<div class="pics">' + pics.join('') + '</div>' : '') + '<div style="flex:1;min-width:0"><p>' + esc(text) + '</p><div class="word"><small>Gizli kelime</small><b>' + esc(word) + '</b>' +
+    (extra ? '<small style="margin-top:8px">Sahtekârın kelimesi</small><b>' + esc(extra) + '</b>' : '') + '</div></div></div></div>';
 }
 function result() {
-  const o = R.outcome, C = CATS[R.cat];
   const T = {
-    'imp-wrong': ['😈', 'Sahtekâr kazandı!', 'Masum birini suçladınız.'],
-    'imp-none': ['😈', 'Sahtekâr kazandı!', '“Sahtekâr yok” dediniz ama vardı.'],
-    'imp-guess': ['🎯', 'Sahtekâr kazandı!', 'Yakalandı ama kelimeyi bildi!'],
-    'crew-guess': ['🎉', 'Masumlar kazandı!', 'Sahtekâr yakalandı ve kelimeyi bilemedi' + (R.guess ? ' (“' + R.guess + '” dedi).' : '.')],
-    'crew-caught': ['🎉', 'Masumlar kazandı!', 'Gizli sahtekâr yakalandı.'],
-    'crew-none': ['🎉', 'Masumlar kazandı!', 'Bu turda sahtekâr yoktu ve fark ettiniz!'],
-    'fooled': ['🙈', 'Sahtekâr yoktu!', (R.names[R.choice] || '') + ' boşuna suçlandı ve teselli olarak 2 puan aldı.']
-  }[o] || ['🎭', 'Tur bitti', ''];
-  const bad = !o.startsWith('crew');
-  const imps = R.imps.length ? R.imps.map(i => '<span class="chip">' + avatar(i) + esc(R.names[i]) + '</span>').join('') : '<p class="sub">Bu turda sahtekâr yoktu.</p>';
-  render('<div class="center"><div class="banner' + (bad ? ' bad' : '') + '"><div class="e" aria-hidden="true">' + T[0] + '</div><b>' + T[1] + '</b><p>' + esc(T[2]) + '</p></div>' +
-    '<div class="card" style="padding:20px"><div class="k">Kelime · ' + esc(R.cat) + '</div><div class="w">' + C.emoji + ' ' + esc(R.word) + '</div>' +
-    (R.under && R.alt ? '<div class="k">Sahtekârın kelimesi: <b>' + esc(R.alt) + '</b></div>' : '') + '</div>' +
-    '<div class="who" style="margin-top:14px">Sahtekâr' + (R.imps.length > 1 ? 'lar' : '') + '</div><div style="margin:6px 0 4px">' + imps + '</div>' +
-    '<button class="big" data-a="start">Yeni tur</button><div class="btns"><button class="big alt" data-a="scores">🏆 Skorlar</button><button class="big alt" data-a="setup">⚙️ Ayarlar</button></div></div>', { back: () => show(setup) });
+    'imp-wrong': ['Sahtekâr kaçtı!', (R.names[R.choice] || '') + ' boşuna suçlandı. Turu sahtekâr kazandı.'],
+    'imp-none': ['Sahtekâr aramızdaymış!', '“Sahtekâr yok” dediniz ama vardı. Turu sahtekâr kazandı.'],
+    'imp-guess': ['Yakalandı ama kelimeyi bildi!', 'Son şansını kullandı ve turu sahtekâr kazandı.'],
+    'crew-guess': ['Sahtekâr yakalandı!', 'Kelimeyi bilemedi' + (R.guess ? ', “' + R.guess + '” dedi' : '') + '. Turu masumlar kazandı.'],
+    'crew-caught': ['Gizli sahtekâr yakalandı!', 'Benzer kelime onu ele verdi. Turu masumlar kazandı.'],
+    'crew-none': ['Masada sahtekâr yokmuş!', 'Oyuna gelmediniz. Turu masumlar kazandı.'],
+    'fooled': ['Ortada sahtekâr yoktu!', (R.names[R.choice] || '') + ' boşuna suçlandı ve teselli olarak 2 puan aldı.']
+  }[R.outcome] || ['Tur bitti', ''];
+  render('<div class="center">' + newsHTML(T[0], T[1], R.imps.map(i => mug(i, R.names[i], '', true)), R.word, R.under && R.alt, R.no) +
+    '<button class="big" style="margin-top:28px" data-a="start">Yeni tur</button><div class="btns"><button class="big alt" data-a="scores">Skorlar</button><button class="big alt" data-a="setup">Ayarlar</button></div></div>', { back: () => show(setup) });
 }
 
 /* ================= Skor ================= */
@@ -508,9 +549,9 @@ function scores() {
   theme(R && R.cat); wake(false);
   const names = cleanNames();
   const rows = names.map((n, i) => ({ n, i, p: score.pts[n] || 0, d: score.last[n] || 0 }));
-  render(backBtn() + '<div class="center"><div class="who">Skor tablosu · ' + score.rounds + ' tur</div>' + scoreList(rows) +
-    '<button class="big" data-a="start">Yeni tur</button><button class="big alt" data-a="setup">⚙️ Ayarlar</button>' +
-    '<button class="mini" style="margin-top:18px;width:100%;flex:none" data-a="sreset">Puanları sıfırla</button></div>', { back: () => show(setup) });
+  render(backBtn() + '<h1>Skor tablosu</h1><p class="sub">' + score.rounds + ' tur oynandı</p>' + scoreList(rows) +
+    '<button class="big" data-a="start">Yeni tur</button><button class="big alt" data-a="setup">Ayarlar</button>' +
+    '<button class="link" style="width:100%;margin-top:10px" data-a="sreset">Puanları sıfırla</button>', { back: () => show(setup) });
 }
 A.scores = () => { curFn = null; scores(); };
 A.sreset = async () => { if (await ask('Tüm puanlar sıfırlansın mı?', 'Sıfırla')) { score = { pts: {}, last: {}, rounds: 0 }; saveScore(); scores(); } };

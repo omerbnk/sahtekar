@@ -1,8 +1,8 @@
 /* Sahtekâr service worker: tek telefon modu internetsiz çalışsın.
  * Uygulama dosyaları önce ağdan istenir (güncel sürüm gelsin), ağ yoksa önbellekten verilir.
- * Yazı tipleri ilk kullanımda önbelleğe alınır. Supabase'e giden istekler hiç önbelleğe alınmaz. */
-const V = 'sahtekar-v2';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'words.js', 'online.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
+ * Yazı tipleri uygulamanın içindedir. Supabase'e giden istekler hiç önbelleğe alınmaz. */
+const V = 'sahtekar-v3';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'words.js', 'suspects.js', 'fonts/anton.woff', 'fonts/bitter.woff', 'fonts/typed.woff', 'online.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,11 +19,5 @@ self.addEventListener('fetch', e => {
       if (res.ok) { const copy = res.clone(); caches.open(V).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
-    return;
-  }
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      const copy = res.clone(); caches.open(V).then(c => c.put(req, copy)); return res;
-    })));
   }
 });
